@@ -452,7 +452,7 @@ namespace NINA.Plugin.Livestack.LivestackDockables {
             ImageBufferLease frame = ImageBufferPool.Shared.Rent(AffineResampler.GetLength(item.Width, item.Height));
             try {
                 using CFitsioFITSReader reader = new(item.Path);
-                calibrationManager.ApplyLightFrameCalibrationInto(reader, frame.Buffer, item.Width, item.Height, item.ExposureTime, item.Gain, item.Offset, item.Filter, item.IsBayered, token);
+                calibrationManager.ApplyLightFrameCalibrationInto(reader, frame.Buffer, item.Width, item.Height, item.ExposureTime, item.Gain, item.Offset, item.BinX, item.BinY, item.Filter, item.IsBayered, token);
                 return frame;
             } catch {
                 frame.Dispose();
@@ -480,7 +480,8 @@ namespace NINA.Plugin.Livestack.LivestackDockables {
         private void RemoveHotpixelsIfNeeded(float[] theImageArray, LiveStackItem item) {
             if (LivestackMediator.Plugin.HotpixelRemoval) {
                 StatusUpdate("Removing hot pixels in frame", item);
-                LivestackMediator.GetImageMath().RemoveHotPixelOutliers(theImageArray, item.Width, item.Height);
+                // On a Bayer frame the adjacent pixels sit behind other color filters, so only pixels two apart are comparable.
+                LivestackMediator.GetImageMath().RemoveHotPixelOutliers(theImageArray, item.Width, item.Height, neighborStep: item.IsBayered ? 2 : 1);
             }
         }
 

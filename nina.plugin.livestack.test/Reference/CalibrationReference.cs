@@ -71,20 +71,45 @@ namespace NINA.Plugin.Livestack.TestSupport {
             }
         }
 
-        private CalibrationMaster GetBiasMaster(int width, int height, int gain, int offset, string inFilter, bool isBayered) {
+        private static CalibrationFrameMeta SelectByBinning(IList<CalibrationFrameMeta> library, Func<CalibrationFrameMeta, bool> predicate, int binX, int binY) {
+            CalibrationFrameMeta best = null;
+            int bestScore = -1;
+            foreach (CalibrationFrameMeta x in library) {
+                if (!predicate(x)) {
+                    continue;
+                }
+                int score = GetBinningMatchScore(x, binX, binY);
+                if (score > bestScore) {
+                    best = x;
+                    bestScore = score;
+                    if (bestScore == 3) {
+                        break;
+                    }
+                }
+            }
+            return best;
+        }
+
+        private static int GetBinningMatchScore(CalibrationFrameMeta x, int binX, int binY) {
+            bool exactX = x.BinX == binX;
+            bool exactY = x.BinY == binY;
+            if (!exactX && x.BinX != -1) {
+                return -1;
+            }
+            if (!exactY && x.BinY != -1) {
+                return -1;
+            }
+            return (exactX && x.BinX != -1 ? 2 : 0) + (exactY && x.BinY != -1 ? 1 : 0);
+        }
+
+        private CalibrationMaster GetBiasMaster(int width, int height, int gain, int offset, int binX, int binY, string inFilter, bool isBayered) {
             var filter = string.IsNullOrWhiteSpace(inFilter) ? LiveStackBag.NOFILTER : inFilter;
             CalibrationFrameMeta meta = null;
             if (BiasLibrary?.Count > 0) {
-                meta = BiasLibrary.FirstOrDefault(x => x.Gain == gain && x.Offset == offset && x.Width == width && x.Height == height);
-                if (meta == null) {
-                    meta = BiasLibrary.FirstOrDefault(x => x.Gain == gain && x.Offset == -1 && x.Width == width && x.Height == height);
-                }
-                if (meta == null) {
-                    meta = BiasLibrary.FirstOrDefault(x => x.Gain == -1 && x.Offset == offset && x.Width == width && x.Height == height);
-                }
-                if (meta == null) {
-                    meta = BiasLibrary.FirstOrDefault(x => x.Gain == -1 && x.Offset == -1 && x.Width == width && x.Height == height);
-                }
+                meta = SelectByBinning(BiasLibrary, x => x.Gain == gain && x.Offset == offset && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(BiasLibrary, x => x.Gain == gain && x.Offset == -1 && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(BiasLibrary, x => x.Gain == -1 && x.Offset == offset && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(BiasLibrary, x => x.Gain == -1 && x.Offset == -1 && x.Width == width && x.Height == height, binX, binY);
             }
             if (meta == null) {
                 return null;
@@ -97,20 +122,14 @@ namespace NINA.Plugin.Livestack.TestSupport {
             return master;
         }
 
-        private CalibrationMaster GetDarkMaster(int width, int height, double exposureTime, int gain, int offset, string inFilter, bool isBayered) {
+        private CalibrationMaster GetDarkMaster(int width, int height, double exposureTime, int gain, int offset, int binX, int binY, string inFilter, bool isBayered) {
             var filter = string.IsNullOrWhiteSpace(inFilter) ? LiveStackBag.NOFILTER : inFilter;
             CalibrationFrameMeta meta = null;
             if (DarkLibrary?.Count > 0) {
-                meta = DarkLibrary.FirstOrDefault(x => x.Gain == gain && x.Offset == offset && x.ExposureTime == exposureTime && x.Width == width && x.Height == height);
-                if (meta == null) {
-                    meta = DarkLibrary.FirstOrDefault(x => x.Gain == gain && x.Offset == -1 && x.ExposureTime == exposureTime && x.Width == width && x.Height == height);
-                }
-                if (meta == null) {
-                    meta = DarkLibrary.FirstOrDefault(x => x.Gain == -1 && x.Offset == offset && x.ExposureTime == exposureTime && x.Width == width && x.Height == height);
-                }
-                if (meta == null) {
-                    meta = DarkLibrary.FirstOrDefault(x => x.Gain == -1 && x.Offset == -1 && x.ExposureTime == exposureTime && x.Width == width && x.Height == height);
-                }
+                meta = SelectByBinning(DarkLibrary, x => x.Gain == gain && x.Offset == offset && x.ExposureTime == exposureTime && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(DarkLibrary, x => x.Gain == gain && x.Offset == -1 && x.ExposureTime == exposureTime && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(DarkLibrary, x => x.Gain == -1 && x.Offset == offset && x.ExposureTime == exposureTime && x.Width == width && x.Height == height, binX, binY)
+                    ?? SelectByBinning(DarkLibrary, x => x.Gain == -1 && x.Offset == -1 && x.ExposureTime == exposureTime && x.Width == width && x.Height == height, binX, binY);
             }
             if (meta == null) {
                 return null;
@@ -126,11 +145,11 @@ namespace NINA.Plugin.Livestack.TestSupport {
             return master;
         }
 
-        private CalibrationMaster GetFlatMaster(int width, int height, string inFilter, bool isBayered) {
+        private CalibrationMaster GetFlatMaster(int width, int height, int binX, int binY, string inFilter, bool isBayered) {
             var filter = string.IsNullOrWhiteSpace(inFilter) ? LiveStackBag.NOFILTER : inFilter;
             CalibrationFrameMeta meta = null;
             if (FlatLibrary?.Count > 0) {
-                meta = FlatLibrary.FirstOrDefault(x => x.Filter == filter && x.Width == width && x.Height == height);
+                meta = SelectByBinning(FlatLibrary, x => x.Filter == filter && x.Width == width && x.Height == height, binX, binY);
             }
             if (meta == null) {
                 return null;
@@ -146,13 +165,13 @@ namespace NINA.Plugin.Livestack.TestSupport {
             return master;
         }
 
-        public float[] ApplyLightFrameCalibrationInPlace(CFitsioFITSReader image, int width, int height, double exposureTime, int gain, int offset, string inFilter, bool isBayered) {
+        public float[] ApplyLightFrameCalibrationInPlace(CFitsioFITSReader image, int width, int height, double exposureTime, int gain, int offset, int binX, int binY, string inFilter, bool isBayered) {
             CalibrationMaster bias = null;
             if (LivestackMediator.Plugin.UseBiasForLights) {
-                bias = GetBiasMaster(width, height, gain, offset, inFilter, isBayered);
+                bias = GetBiasMaster(width, height, gain, offset, binX, binY, inFilter, isBayered);
             }
-            var dark = GetDarkMaster(width, height, exposureTime, gain, offset, inFilter, isBayered);
-            var flat = GetFlatMaster(width, height, inFilter, isBayered);
+            var dark = GetDarkMaster(width, height, exposureTime, gain, offset, binX, binY, inFilter, isBayered);
+            var flat = GetFlatMaster(width, height, binX, binY, inFilter, isBayered);
 
             var sb = new StringBuilder();
             sb.Append($"Calibrating \"{image.FilePath}\";");
@@ -209,11 +228,11 @@ namespace NINA.Plugin.Livestack.TestSupport {
             return imageArray;
         }
 
-        public float[] ApplyFlatFrameCalibrationInPlace(CFitsioFITSReader image, int width, int height, double exposureTime, int gain, int offset, string inFilter, bool isBayered) {
-            var bias = GetBiasMaster(width, height, gain, offset, inFilter, isBayered);
+        public float[] ApplyFlatFrameCalibrationInPlace(CFitsioFITSReader image, int width, int height, double exposureTime, int gain, int offset, int binX, int binY, string inFilter, bool isBayered) {
+            var bias = GetBiasMaster(width, height, gain, offset, binX, binY, inFilter, isBayered);
             CalibrationMaster dark = null;
             if (bias == null) {
-                dark = GetDarkMaster(width, height, exposureTime, gain, offset, inFilter, isBayered);
+                dark = GetDarkMaster(width, height, exposureTime, gain, offset, binX, binY, inFilter, isBayered);
             }
 
             var sb = new StringBuilder();
